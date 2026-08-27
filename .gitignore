@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.DS_Store
+
+# Candidate resume data - must never be pushed to a public repo
+approved/
+rejected/
+CV of AI/
+rescarletsplendorcvofaicandidates/
+
+# Env / secrets
+.env
+.env.*
