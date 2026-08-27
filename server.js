@@ -29,6 +29,16 @@ export function startServer({ dataDir = __dirname, port = 3001, staticDir = null
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   });
 
+  // Resolves `name` inside `dir`, blocking path traversal (e.g. "../../etc/passwd").
+  // Returns null if the name is empty or would resolve outside `dir`.
+  function safeResolve(dir, name) {
+    if (!name) return null;
+    const resolvedDir = path.resolve(dir);
+    const target = path.resolve(dir, path.basename(name));
+    if (target !== path.join(resolvedDir, path.basename(name))) return null;
+    return target;
+  }
+
   app.get('/api/resumes', (req, res) => {
     const files = fs.readdirSync(RESUMES_DIR)
       .filter(f => /\.(pdf|docx)$/i.test(f))
@@ -37,23 +47,23 @@ export function startServer({ dataDir = __dirname, port = 3001, staticDir = null
   });
 
   app.get('/api/resume/:file', (req, res) => {
-    const filePath = path.join(RESUMES_DIR, req.params.file);
-    if (!fs.existsSync(filePath)) return res.status(404).send('Not found');
+    const filePath = safeResolve(RESUMES_DIR, req.params.file);
+    if (!filePath || !fs.existsSync(filePath)) return res.status(404).send('Not found');
     res.sendFile(filePath);
   });
 
   app.post('/api/approve/:file', (req, res) => {
-    const src = path.join(RESUMES_DIR, req.params.file);
-    const dest = path.join(APPROVED_DIR, req.params.file);
-    if (!fs.existsSync(src)) return res.status(404).send('Not found');
+    const src = safeResolve(RESUMES_DIR, req.params.file);
+    const dest = safeResolve(APPROVED_DIR, req.params.file);
+    if (!src || !dest || !fs.existsSync(src)) return res.status(404).send('Not found');
     fs.renameSync(src, dest);
     res.json({ ok: true });
   });
 
   app.post('/api/reject/:file', (req, res) => {
-    const src = path.join(RESUMES_DIR, req.params.file);
-    const dest = path.join(REJECTED_DIR, req.params.file);
-    if (!fs.existsSync(src)) return res.status(404).send('Not found');
+    const src = safeResolve(RESUMES_DIR, req.params.file);
+    const dest = safeResolve(REJECTED_DIR, req.params.file);
+    if (!src || !dest || !fs.existsSync(src)) return res.status(404).send('Not found');
     fs.renameSync(src, dest);
     res.json({ ok: true });
   });
@@ -61,9 +71,9 @@ export function startServer({ dataDir = __dirname, port = 3001, staticDir = null
   app.post('/api/undo', (req, res) => {
     const { file, action } = req.body;
     const srcDir = action === 'approve' ? APPROVED_DIR : REJECTED_DIR;
-    const src = path.join(srcDir, file);
-    const dest = path.join(RESUMES_DIR, file);
-    if (!fs.existsSync(src)) return res.status(404).send('Not found');
+    const src = safeResolve(srcDir, file);
+    const dest = safeResolve(RESUMES_DIR, file);
+    if (!src || !dest || !fs.existsSync(src)) return res.status(404).send('Not found');
     fs.renameSync(src, dest);
     res.json({ ok: true });
   });
